@@ -31,9 +31,11 @@ All files in `project_files` (see `install.yaml`) are copied into the target pro
 ---
 
 ## Architecture: How `generate-env` Works
-- Runs **inside** the DDEV web container (requires `DDEV_PROJECT` and `DDEV_APPROOT` env vars).
+- Runs **inside** the DDEV web container (requires `DDEV_PROJECT`, `DDEV_APPROOT` and `DDEV_HOSTNAME` env vars).
 - Uses a bash heredoc with `${PLACEHOLDER}` literals, then substitutes them via **pure bash string replacement** (`${var//pattern/replacement}`) – deliberately avoids `envsubst` or `sed` to prevent unintended env var expansion.
 - Cache `id_prefix` is deterministic per project (first 3 chars of `md5($DDEV_PROJECT)`).
+- Site hostname is the first entry of `DDEV_HOSTNAME`, so a custom `project_tld` is respected.
+- The RabbitMQ `queue` block is only written with `--with-queue`.
 - OpenSearch hostname follows DDEV's internal naming: `ddev-${DDEV_PROJECT}-opensearch` (not simply `opensearch`).
 - Controlled by two optional env vars in `.ddev/config.yaml`: `ADMIN_URI` (default `admin`) and `MAGE_MODE` (default `developer`).
 

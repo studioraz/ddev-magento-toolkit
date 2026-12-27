@@ -135,10 +135,40 @@ teardown() {
   assert_output --partial "'save' => 'redis'"
   # OpenSearch catalog engine
   assert_output --partial "opensearch"
-  # RabbitMQ queue
-  assert_output --partial "rabbitmq"
+  # RabbitMQ queue is opt-in
+  refute_output --partial "rabbitmq"
   # Project hostname embedded
   assert_output --partial "${PROJNAME}.ddev.site"
+}
+
+@test "generate-env --with-queue includes the RabbitMQ configuration" {
+  set -eu -o pipefail
+  run ddev add-on get "${DIR}"
+  assert_success
+
+  run ddev generate-env --with-queue
+  assert_success
+
+  # Pass one string: ddev exec evaluates it in the container's shell
+  run ddev exec "php -r '\$c = include \"app/etc/env.php\"; echo \$c[\"queue\"][\"amqp\"][\"host\"], \":\", \$c[\"queue\"][\"amqp\"][\"port\"];'"
+  assert_success
+  assert_output "rabbitmq:5672"
+}
+
+@test "generate-env uses the primary hostname with a custom project_tld" {
+  set -eu -o pipefail
+  run ddev config --project-tld=localhost --additional-hostnames=aaa
+  assert_success
+  run ddev add-on get "${DIR}"
+  assert_success
+  run ddev restart -y
+  assert_success
+
+  run ddev generate-env --dry-run
+  assert_success
+  assert_output --partial "'base_url' => 'https://${PROJNAME}.localhost/'"
+  assert_output --partial "'cookie_domain' => '${PROJNAME}.localhost'"
+  refute_output --partial "ddev.site"
 }
 
 @test "generate-env writes app/etc/env.php" {
