@@ -113,6 +113,7 @@ ddev generate-env [flags]
 **Flags:**
 - `--force` - Override an existing env.php file
 - `--dry-run` - Simulate the generation without writing the file
+- `--with-queue` - Include the RabbitMQ message queue configuration (not included by default)
 
 **Examples:**
 ```bash
@@ -124,16 +125,19 @@ ddev generate-env --force
 
 # Preview what would be generated
 ddev generate-env --dry-run
+
+# Regenerate env.php with the RabbitMQ message queue configuration
+ddev generate-env --force --with-queue
 ```
 
 **Generated Configuration:**
 - Database connection to DDEV's database service
 - Redis configuration for session storage and caching
 - OpenSearch configuration for catalog search
-- RabbitMQ configuration for message queue 
+- RabbitMQ configuration for message queue (only with `--with-queue`)
 - Admin URI (customizable via `ADMIN_URI` environment variable)
 - Magento mode (customizable via `MAGE_MODE` environment variable)
-- Secure base URLs for your DDEV site
+- Secure base URLs for your DDEV site, using the project's primary hostname (respects `project_tld`)
 - Encryption key (preserved from existing env.php or generated)
 
 ### `ddev install-mageos`
@@ -201,7 +205,7 @@ ddev install-mageos \
 **Notes:**
 - Run this from a clean DDEV project root after installing the add-on.
 - The command scaffolds `mageos/project-community-edition` from `https://repo.mage-os.org/`.
-- After `setup:install`, it runs `ddev generate-env --force` so Redis, RabbitMQ, and OpenSearch are wired up with this toolkit's defaults.
+- After `setup:install`, it runs `ddev generate-env --force` so Redis and OpenSearch are wired up with this toolkit's defaults.
 
 ### `ddev module-report`
 
@@ -571,6 +575,8 @@ The `--filter-tags '!release'` flag skips the release-install test (which requir
 - n98-magerun2 lazy installation on first `ddev n98` invocation
 - n98-magerun2 not re-downloaded on subsequent invocations
 - `ddev generate-env --dry-run` output
+- `ddev generate-env` uses the primary hostname with a custom `project_tld`
+- `ddev generate-env --with-queue` adds the RabbitMQ configuration
 - `ddev generate-env` writes `app/etc/env.php`
 - `ddev generate-env` does not overwrite an existing file without `--force`
 - `ddev generate-env --force` overwrites an existing file

@@ -1,8 +1,8 @@
 #!/bin/bash
 #ddev-generated
 ## Description: Generate app/etc/env.php for a Magento project in DDEV.
-## Example: "ddev generate-env --force" or "ddev generate-env --dry-run"
-## Flags: [{"Name":"force","Usage":"Override an existing env.php file"},{"Name":"dry-run","Usage":"Simulate the generation without writing the file"}]
+## Example: "ddev generate-env --force" or "ddev generate-env --dry-run" or "ddev generate-env --with-queue"
+## Flags: [{"Name":"force","Usage":"Override an existing env.php file"},{"Name":"dry-run","Usage":"Simulate the generation without writing the file"},{"Name":"with-queue","Usage":"Include the RabbitMQ message queue configuration"}]
 
 set -Eeuo pipefail
 
@@ -10,17 +10,19 @@ echo "Generating Magento env.php configuration file"
 
 FORCE=0
 DRYRUN=0
+WITH_QUEUE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --force)  FORCE=1; shift ;;
     --dry-run) DRYRUN=1; shift ;;
+    --with-queue) WITH_QUEUE=1; shift ;;
     *) echo "Unknown option: $1"; exit 2 ;;
   esac
 done
 
 # --- Require DDEV env vars ---
-if [[ -z "${DDEV_PROJECT:-}" ]] || [[ -z "${DDEV_APPROOT:-}" ]]; then
-  echo "ERROR: DDEV_PROJECT and DDEV_APPROOT must be set. Run via 'ddev gen-env'." >&2
+if [[ -z "${DDEV_PROJECT:-}" ]] || [[ -z "${DDEV_APPROOT:-}" ]] || [[ -z "${DDEV_HOSTNAME:-}" ]]; then
+  echo "ERROR: DDEV_PROJECT, DDEV_APPROOT and DDEV_HOSTNAME must be set. Run via 'ddev gen-env'." >&2
   exit 1
 fi
 
@@ -32,7 +34,8 @@ mkdir -p "$APPROOT/app/etc"
 # --- Configurable values (from environment or defaults) ---
 ADMIN_URI="${ADMIN_URI:-admin}"
 MAGE_MODE_VAL="${MAGE_MODE:-developer}"
-HOSTNAME="${DDEV_PROJECT}.ddev.site"
+# DDEV_HOSTNAME lists all project hostnames, primary first; it respects project_tld
+HOSTNAME="${DDEV_HOSTNAME%%,*}"
 
 # Stable id_prefix per project (deterministic)
 if command -v md5sum >/dev/null 2>&1; then
@@ -61,6 +64,25 @@ fi
 
 # Static install date (literal in file, not computed at runtime)
 INSTALL_DATE="$(date -u +"%a, %d %b %Y %H:%M:%S +0000")"
+
+# Optional message queue block (--with-queue)
+QUEUE_CONFIG=""
+if [[ "$WITH_QUEUE" -eq 1 ]]; then
+  QUEUE_CONFIG="$(cat <<'PHP'
+,
+    'queue' => [
+        'amqp' => [
+            'host' => 'rabbitmq',
+            'port' => 5672,
+            'user' => 'rabbitmq',
+            'password' => 'rabbitmq',
+            'virtualhost' => '/',
+            'ssl' => ''
+        ],
+    ]
+PHP
+)"
+fi
 
 # --- Compose env.php with LITERALS ---
 PHP_CONTENT="$(cat <<'PHP'
@@ -180,17 +202,7 @@ return [
                 ]
             ]
         ]
-    ],
-    'queue' => [
-        'amqp' => [
-            'host' => 'rabbitmq',
-            'port' => 5672,
-            'user' => 'rabbitmq',
-            'password' => 'rabbitmq',
-            'virtualhost' => '/',
-            'ssl' => ''
-        ],
-    ]
+    ]${QUEUE_CONFIG}
 ];
 PHP
 )"
@@ -202,6 +214,7 @@ PHP_CONTENT="${PHP_CONTENT//\$\{MAGE_MODE_VAL\}/$MAGE_MODE_VAL}"
 PHP_CONTENT="${PHP_CONTENT//\$\{ID_PREFIX\}/$ID_PREFIX}"
 PHP_CONTENT="${PHP_CONTENT//\$\{INSTALL_DATE\}/$INSTALL_DATE}"
 PHP_CONTENT="${PHP_CONTENT//\$\{HOSTNAME\}/$HOSTNAME}"
+PHP_CONTENT="${PHP_CONTENT//\$\{QUEUE_CONFIG\}/$QUEUE_CONFIG}"
 PHP_CONTENT="${PHP_CONTENT//\$\{DDEV_PROJECT\}/$DDEV_PROJECT}"
 
 # --- Write or preview ---
